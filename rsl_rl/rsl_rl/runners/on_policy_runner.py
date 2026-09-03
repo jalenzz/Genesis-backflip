@@ -156,23 +156,26 @@ class OnPolicyRunner:
                 self.log_video(it)
             if it < 2500:
                 if it % self.save_interval == 0:
-                    self.save(os.path.join(self.log_dir, 'model_{}.pt'.format(it)))
+                    self.save(os.path.join(self.log_dir, 'model_{}.pt'.format(it)), iteration=it)
                 if it % self.record_interval == 0 and self.record_interval > 0:
                     self.start_recording()
             elif it < 5000:
                 if it % (2*self.save_interval) == 0:
-                    self.save(os.path.join(self.log_dir, 'model_{}.pt'.format(it)))
+                    self.save(os.path.join(self.log_dir, 'model_{}.pt'.format(it)), iteration=it)
                 if it % (2*self.record_interval) == 0 and self.record_interval > 0:
                     self.start_recording()
             else:
                 if it % (5*self.save_interval) == 0:
-                    self.save(os.path.join(self.log_dir, 'model_{}.pt'.format(it)))
+                    self.save(os.path.join(self.log_dir, 'model_{}.pt'.format(it)), iteration=it)
                 if it % (3*self.record_interval) == 0 and self.record_interval > 0:
                     self.start_recording()
             ep_infos.clear()
         
         self.current_learning_iteration += num_learning_iterations
-        self.save(os.path.join(self.log_dir, 'model_{}.pt'.format(self.current_learning_iteration)))
+        self.save(
+            os.path.join(self.log_dir, 'model_{}.pt'.format(self.current_learning_iteration)),
+            iteration=self.current_learning_iteration,
+        )
 
     def log(self, locs, width=80, pad=35):
         iteration_time = locs['collection_time'] + locs['learn_time']
@@ -261,11 +264,11 @@ class OnPolicyRunner:
                                locs['num_learning_iterations'] - locs['it']):.1f}s\n""")
         print(log_string)
 
-    def save(self, path, infos=None):
+    def save(self, path, infos=None, iteration=None):
         torch.save({
             'model_state_dict': self.alg.actor_critic.state_dict(),
             'optimizer_state_dict': self.alg.optimizer.state_dict(),
-            'iter': self.current_learning_iteration,
+            'iter': self.current_learning_iteration if iteration is None else iteration,
             'infos': infos,
             }, path)
 

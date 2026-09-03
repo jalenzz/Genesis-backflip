@@ -1,8 +1,10 @@
+import sys
+
 import numpy as np
 import torch
 
 import genesis as gs
-from genesis.engine.solvers.rigid.rigid_solver_decomp import RigidSolver
+from genesis.engine.solvers.rigid.rigid_solver import RigidSolver
 from utils import *
 
 class LocoEnv:
@@ -16,7 +18,6 @@ class LocoEnv:
         show_viewer,
         eval,
         debug,
-        device='cuda',
     ) -> None:
         self.num_envs = 1 if num_envs == 0 else num_envs
         self.num_build_envs = num_envs
@@ -54,11 +55,7 @@ class LocoEnv:
         assert self.action_latency in [0, 0.02]
 
         self.num_dof = env_cfg['num_dofs']
-        if not torch.cuda.is_available():
-            self.device = torch.device('cpu')
-        else:
-            assert device in ['cpu', 'cuda']
-            self.device = torch.device(device)
+        self.device = gs.device
 
         # create scene
         self.scene = gs.Scene(
@@ -67,13 +64,13 @@ class LocoEnv:
                 substeps=sim_substeps,
             ),
             viewer_options=gs.options.ViewerOptions(
-                max_FPS=int(1 / self.dt * self.env_cfg['decimation']),
+                refresh_rate=int(1 / self.dt * self.env_cfg['decimation']),
                 camera_pos=(2.0, 0.0, 2.5),
                 camera_lookat=(0.0, 0.0, 0.5),
                 camera_fov=40,
             ),
             vis_options=gs.options.VisOptions(
-                n_rendered_envs=1,
+                rendered_envs_idx=[0],
             ),
             rigid_options=gs.options.RigidOptions(
                 dt=sim_dt,
@@ -81,9 +78,12 @@ class LocoEnv:
                 enable_collision=True,
                 enable_self_collision=True,
                 enable_joint_limit=True,
+                batch_links_info=True,
             ),
             show_viewer=show_viewer,
-            show_FPS=False,
+            profiling_options=gs.options.ProfilingOptions(
+                show_FPS=False,
+            ),
         )
 
         for solver in self.scene.sim.solvers:
@@ -134,8 +134,10 @@ class LocoEnv:
             visualize_contact=self.debug,
         )
 
-        if gs.platform != 'macOS':
+        if sys.platform != 'darwin':
             self._set_camera()
+        self._recording = False
+        self._recorded_frames = []
 
         # build
         self.scene.build(n_envs=num_envs)
@@ -250,7 +252,7 @@ class LocoEnv:
 
         # names to indices
         self.motor_dofs = [
-            self.robot.get_joint(name).dof_idx_local
+            self.robot.get_joint(name).dofs_idx_local[0]
             for name in self.env_cfg['dof_names']
         ]
 
@@ -401,6 +403,8 @@ class LocoEnv:
         )
 
         self.base_link_index = 1
+        self._base_mass = self.rigid_solver.get_links_mass([self.base_link_index])
+        self._base_com = self.rigid_solver.get_links_COM([self.base_link_index])
 
         self.com = torch.zeros(
             self.num_envs, 3, device=self.device, dtype=gs.tc_float,
@@ -551,7 +555,7 @@ class LocoEnv:
         # self.rigid_solver.forward_kinematics() # no need currently
         self.compute_observations()
 
-        if gs.platform != 'macOS':
+        if sys.platform != 'darwin':
             self._render_headless()
         if not self.headless and self.debug:
             self._draw_debug_vis()
@@ -769,7 +773,7 @@ class LocoEnv:
             return
 
         if env_ids == None:
-            env_ids = torch.arange(0, self.num_envs)
+            env_ids = torch.arange(0, self.num_envs, device=self.device)
         elif len(env_ids) == 0:
             return
 
@@ -786,7 +790,7 @@ class LocoEnv:
             return
 
         if env_ids == None:
-            env_ids = torch.arange(0, self.num_envs)
+            env_ids = torch.arange(0, self.num_envs, device=self.device)
         elif len(env_ids) == 0:
             return
 
@@ -817,7 +821,7 @@ class LocoEnv:
         added_mass = gs.rand((len(env_ids), 1), dtype=float) \
                         * (max_mass - min_mass) + min_mass
 
-        self.rigid_solver.set_links_mass_shift(added_mass, [base_link_id,], env_ids)
+        self.rigid_solver.set_links_mass(self._base_mass[env_ids] + added_mass, [base_link_id,], env_ids)
 
     def _randomize_com_displacement(self, env_ids):
 
@@ -828,7 +832,7 @@ class LocoEnv:
                             * (max_displacement - min_displacement) + min_displacement
         # com_displacement[:, :, 0] -= 0.02
 
-        self.rigid_solver.set_links_COM_shift(com_displacement, [base_link_id,], env_ids)
+        self.rigid_solver.set_links_COM(self._base_com[env_ids] + com_displacement, [base_link_id,], env_ids)
 
     def _randomize_motor_strength(self, env_ids):
 
@@ -885,9 +889,6 @@ class LocoEnv:
             fov=40,
             GUI=False,
         )
-
-        self._recording = False
-        self._recorded_frames = []
 
     def _render_headless(self):
         if self._recording and len(self._recorded_frames) < 150:

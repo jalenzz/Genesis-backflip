@@ -48,18 +48,18 @@ def main():
     jit_ckpt_path = os.path.join(log_dir, 'exported', args.exp_name + f'_ckpt{args.ckpt}.pt')
     if os.path.exists(jit_ckpt_path):
         policy = torch.jit.load(jit_ckpt_path)
-        policy.to(device='cuda:0')
+        policy.to(device=gs.device)
     else:
         args.max_iterations = 1
         from train_backflip import get_train_cfg
-        runner = OnPolicyRunner(env, get_train_cfg(args), log_dir, device='cuda:0')
+        runner = OnPolicyRunner(env, get_train_cfg(args), log_dir, device=gs.device)
 
         resume_path = os.path.join(log_dir, f'model_{args.ckpt}.pt')
         runner.load(resume_path)
         path = os.path.join(log_dir, 'exported')
         export_policy_as_jit(runner.alg.actor_critic, path, args.exp_name + f'_ckpt{args.ckpt}')
             
-        policy = runner.get_inference_policy(device='cuda:0')
+        policy = runner.get_inference_policy(device=gs.device)
 
     env.reset()
     obs = env.get_observations()

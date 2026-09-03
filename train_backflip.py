@@ -214,9 +214,12 @@ def main():
     log_dir = f'logs/{args.exp_name}'
     env_cfg, obs_cfg, reward_cfg, command_cfg = get_cfgs()
 
-    if os.path.exists(log_dir):
-        shutil.rmtree(log_dir)
-    os.makedirs(log_dir, exist_ok=True)
+    if args.resume is None:
+        if os.path.exists(log_dir):
+            shutil.rmtree(log_dir)
+        os.makedirs(log_dir, exist_ok=True)
+    else:
+        os.makedirs(log_dir, exist_ok=True)
 
     env = Backflip(
         num_envs=args.num_envs,
@@ -229,13 +232,15 @@ def main():
         debug=args.debug,
     )
 
-    runner = OnPolicyRunner(env, get_train_cfg(args), log_dir, device='cuda:0')
+    runner = OnPolicyRunner(env, get_train_cfg(args), log_dir, device=gs.device)
 
     if args.resume is not None:
         resume_dir = f'logs/{args.resume}'
         resume_path = os.path.join(resume_dir, f'model_{args.ckpt}.pt')
         print('==> resume training from', resume_path)
         runner.load(resume_path)
+        if runner.current_learning_iteration == 0:
+            runner.current_learning_iteration = args.ckpt
 
     wandb.init(project='genesis', name=args.exp_name, dir=log_dir, mode='offline' if args.offline else 'online')
 
@@ -244,7 +249,12 @@ def main():
         open(f'{log_dir}/cfgs.pkl', 'wb'),
     )
 
-    runner.learn(num_learning_iterations=args.max_iterations, init_at_random_ep_len=True)
+    remaining_iterations = args.max_iterations - runner.current_learning_iteration
+    if remaining_iterations <= 0:
+        print(f'Already reached max_iterations ({args.max_iterations}).')
+        return
+    print(f'==> training iterations {runner.current_learning_iteration} -> {args.max_iterations}')
+    runner.learn(num_learning_iterations=remaining_iterations, init_at_random_ep_len=True)
 
 
 if __name__ == '__main__':

@@ -234,7 +234,7 @@ def main():
         debug=args.debug,
     )
 
-    runner = OnPolicyRunner(env, get_train_cfg(args), log_dir, device='cuda:0')
+    runner = OnPolicyRunner(env, get_train_cfg(args), log_dir, device=gs.device)
 
     if args.resume is not None:
         resume_dir = f'logs/{args.resume}'
