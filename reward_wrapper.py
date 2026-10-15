@@ -261,17 +261,16 @@ class Backflip(Go2):
         return torch.square(self.projected_gravity[:, 1])
 
     def _reward_feet_distance(self):
-        current_time = self.episode_length_buf * self.dt
         cur_footsteps_translated = self.foot_positions - self.base_pos.unsqueeze(1)
         footsteps_in_body_frame = torch.zeros(self.num_envs, 4, 3, device=self.device)
         for i in range(4):
             footsteps_in_body_frame[:, i, :] = gs_quat_apply(gs_quat_conjugate(self.base_quat),
                                                                  cur_footsteps_translated[:, i, :])
 
-        stance_width = 0.3 * torch.zeros([self.num_envs, 1,], device=self.device)
+        stance_width = 0.3 * torch.ones([self.num_envs, 1,], device=self.device)
         desired_ys = torch.cat([stance_width / 2, -stance_width / 2, stance_width / 2, -stance_width / 2], dim=1)
         stance_diff = torch.square(desired_ys - footsteps_in_body_frame[:, :, 1]).sum(dim=1)
-        
+
         return stance_diff
 
     def _reward_feet_height_before_backflip(self):

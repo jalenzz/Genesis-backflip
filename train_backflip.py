@@ -172,7 +172,7 @@ def get_cfgs():
             'height_control': -10.0,
             'actions_symmetry': -0.1,
             'gravity_y': -10.0,
-            'feet_distance': -1.0,
+            'feet_distance': -50.0,
             'collision': -10.0,
             'action_rate': -0.001,
         },
