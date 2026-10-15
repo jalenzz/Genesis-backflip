@@ -63,6 +63,18 @@ def main():
 
     env.reset()
     obs = env.get_observations()
+    link_names = [link.name for link in env.robot.links]
+    dump = {
+        't': [],
+        'link_names': np.array(link_names),
+        'contact_force': [],
+        'base_pos': [],
+        'base_euler': [],
+        'dof_pos': [],
+        'foot_pos': [],
+    }
+    dump_path = os.path.join(log_dir, f'eval_ckpt{args.ckpt}_contacts.npz')
+    dumped = False
 
     with torch.no_grad():
         stop = False
@@ -73,6 +85,27 @@ def main():
             actions = policy(obs)
             obs, _, rews, dones, infos = env.step(actions)
             n_frames += 1
+            if not dumped:
+                dump['t'].append((env.episode_length_buf[0] * env.dt).item())
+                dump['contact_force'].append(env.link_contact_forces[0].cpu().numpy())
+                dump['base_pos'].append(env.base_pos[0].cpu().numpy())
+                dump['base_euler'].append(env.base_euler[0].cpu().numpy())
+                dump['dof_pos'].append(env.dof_pos[0].cpu().numpy())
+                dump['foot_pos'].append(env.foot_positions[0].cpu().numpy())
+                if dones[0]:
+                    np.savez(
+                        dump_path,
+                        t=np.array(dump['t']),
+                        link_names=dump['link_names'],
+                        contact_force=np.stack(dump['contact_force']),
+                        base_pos=np.stack(dump['base_pos']),
+                        base_euler=np.stack(dump['base_euler']),
+                        dof_pos=np.stack(dump['dof_pos']),
+                        foot_pos=np.stack(dump['foot_pos']),
+                        dof_names=np.array(env.env_cfg['dof_names']),
+                    )
+                    dumped = True
+                    print(f'saved contacts to {dump_path}')
             if args.record:
                 if n_frames == 100:
                     env.stop_recording("backflip.mp4")
