@@ -228,7 +228,7 @@ class Backflip(Go2):
 
         orientation_diff = torch.sum(torch.square(self.projected_gravity - desired_projected_gravity), dim=1)
 
-        return orientation_diff
+        return orientation_diff * (1.0 + 39.0 * (current_time < 0.5))
     
     def _reward_ang_vel_y(self):
         current_time = self.episode_length_buf * self.dt
